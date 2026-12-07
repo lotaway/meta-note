@@ -124,6 +124,21 @@ The Electron main process exposes a loopback-only HTTP API on `127.0.0.1:${WEB_S
 | `chatgpt` | in-app ChatGPT monitor window, SSE chunks converted to OpenAI deltas |
 | `deepseek` | in-app DeepSeek monitor window, SSE chunks converted to OpenAI deltas |
 
+## Agent/HITL proxy (local-llm-provider)
+
+The desktop main process can proxy Agent/HITL requests to a local `local-llm-provider` instance. The renderer never holds the provider admin token.
+
+- Local (renderer-facing) routes, protected by the existing local API token:
+  - `POST /api/agent/runs`
+  - `GET /api/agent/runs/:runId`
+  - `POST /api/agent/runs/:runId/decisions`
+  - `GET /api/agent/sessions/:sessionId/status`
+- Upstream (main-process only): `LOCAL_LLM_PROVIDER_URL` (fallback `LOCAL_LLM_PROVIDER`, default `http://127.0.0.1:8434`) + `LOCAL_LLM_PROVIDER_ADMIN_TOKEN`.
+- Auth URL opening is IPC-gated (`desktop.openAgentAuthUrl`) and validated in main process (https + provider allowlist).
+- Default allowlist includes `github.com`; configure more via `LOCAL_LLM_PROVIDER_AUTH_ALLOWED_HOSTS` (e.g. `github=github.com;gitlab=gitlab.com` or JSON).
+- `LOCAL_LLM_PROVIDER_AUTH_ALLOW_UNVERIFIED_HOSTS=true` enables a main-process confirmation dialog for unknown hosts (default: reject).
+- Contract/status checklist: see root `TODO_CLIENT.md`.
+
 Monitor windows keep `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` and use a dedicated `monitor-preload` that exposes only named channels. Session tokens for both providers are written through the token-protected `POST /v1/auth/token` route.
 
 ## Running the Application
