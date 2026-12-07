@@ -31,7 +31,7 @@ const EXPECTED_METHODS = [
   'openSubtitles', 'closeSubtitles', 'updateSubtitles', 'sendSubtitlesText',
   'onSubtitlesText', 'offSubtitlesText', 'onSubtitlesStyle', 'offSubtitlesStyle',
   'getAudioSources', 'listAudioDevices', 'startAudioCapture', 'stopAudioCapture',
-  'getAudioData', 'getOSNetworkInterfaces', 'openExternal',
+  'getAudioData', 'getOSNetworkInterfaces', 'openExternal', 'openAgentAuthUrl',
   'getLocalApiToken', 'getGatewayToken', 'invalidateGatewayToken', 'openMonitor', 'openExternalLogin',
 ]
 
@@ -72,6 +72,7 @@ describe('preload bridge', () => {
     await api().getAudioData()
     await api().getOSNetworkInterfaces()
     await api().openExternal('chatgpt')
+    await api().openAgentAuthUrl('https://github.com/login/oauth/authorize', 'github')
     await api().getLocalApiToken()
     await api().getGatewayToken()
     await api().invalidateGatewayToken()
@@ -80,7 +81,7 @@ describe('preload bridge', () => {
 
     const declared = new Set<string>(Object.values(IPC_CHANNELS))
     const channels = mocks.invoke.mock.calls.map(call => String(call[0]))
-    expect(channels).toHaveLength(19)
+    expect(channels).toHaveLength(20)
     expect(channels.every(channel => declared.has(channel))).toBe(true)
   })
 

@@ -8,6 +8,7 @@ import { SystemController } from "./nestjs/controllers/system.controller"
 import { TTSController } from "./nestjs/controllers/tts.controller"
 import { NoteController } from "./nestjs/controllers/note.controller"
 import { StudyController } from "./nestjs/controllers/study.controller"
+import { AgentController } from "./nestjs/controllers/agent.controller"
 
 const LOOPBACK_HOST = '127.0.0.1'
 
@@ -25,6 +26,7 @@ export class HttpServer {
         private ttsController: TTSController,
         private noteController: NoteController,
         private studyController: StudyController,
+        private agentController: AgentController,
         private port: number
     ) {
         this.token = process.env.LOCAL_API_TOKEN?.trim() || randomBytes(32).toString('hex')
@@ -118,6 +120,13 @@ export class HttpServer {
         this.app.delete('/api/note/:id', this.noteController.deleteTask.bind(this.noteController))
         this.app.get('/api/note/:id', this.noteController.getResult.bind(this.noteController))
         this.app.post('/api/study/request', this.studyController.handleRequest.bind(this.studyController))
+
+        // Agent/HITL host routes (proxy to local-llm-provider, ADMIN_TOKEN stays in main process)
+        this.app.post('/api/agent/runs', this.agentController.createRun.bind(this.agentController))
+        this.app.get('/api/agent/runs/:runId', this.agentController.getRun.bind(this.agentController))
+        this.app.post('/api/agent/runs/:runId/decisions', this.agentController.submitDecision.bind(this.agentController))
+        this.app.get('/api/agent/sessions/:sessionId/status', this.agentController.getSessionStatus.bind(this.agentController))
+        this.app.get('/api/agent/auth/:provider/status', this.agentController.getAuthStatus.bind(this.agentController))
     }
 
     start() {

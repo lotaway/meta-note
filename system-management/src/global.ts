@@ -36,6 +36,7 @@ interface DesktopAPI {
   getAudioData(): Promise<unknown>
   getOSNetworkInterfaces(): Promise<Partial<Record<string, NetworkInterfaceInfo[]>>>
   openExternal(target: ExternalTarget): Promise<void>
+  openAgentAuthUrl(url: string, provider?: string): Promise<void>
   getLocalApiToken(): Promise<string | null>
   getGatewayToken(): Promise<string | null>
   invalidateGatewayToken(): Promise<void>

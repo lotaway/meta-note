@@ -16,6 +16,7 @@ import { SystemController } from "./nestjs/controllers/system.controller"
 import { TTSController } from "./nestjs/controllers/tts.controller"
 import { NoteController } from "./nestjs/controllers/note.controller"
 import { StudyController } from "./nestjs/controllers/study.controller"
+import { AgentController } from "./nestjs/controllers/agent.controller"
 
 import { LLMService } from "./nestjs/services/llm.service"
 import { MediaService } from "./nestjs/services/media.service"
@@ -23,6 +24,7 @@ import { WebSocketService } from "./nestjs/services/websocket.service"
 import { TTSService } from "./nestjs/services/tts.service"
 import { NoteService } from "./nestjs/services/note.service"
 import { StudyService } from "./nestjs/services/study.service"
+import { AgentHostClient } from "./nestjs/services/agent-host-client"
 
 import { AppLifecycle, AppConfig } from "./app-lifecycle"
 import { HttpServer } from "./http-server"
@@ -120,6 +122,7 @@ const initializeHttpServer = (nestApp: INestApplicationContext) => {
         new TTSController(ttsService),
         new NoteController(noteService),
         new StudyController(studyService),
+        new AgentController(new AgentHostClient()),
         WEB_SERVER_PORT
     )
     httpServerInstance.start()

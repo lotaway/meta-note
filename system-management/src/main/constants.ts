@@ -14,6 +14,7 @@ export const IPC_CHANNELS = {
     AUDIO_GET_DATA: 'audio:get-data',
     SELECT_DIRECTORY: 'dialog:select-directory',
     OPEN_EXTERNAL: 'shell:open-external',
+    OPEN_AGENT_AUTH_URL: 'agent:open-auth-url',
     GET_OS_NETWORK_INTERFACES: 'system:network-interfaces',
     GET_LOCAL_API_TOKEN: 'system:local-api-token',
     GET_GATEWAY_TOKEN: 'system:gateway-token',

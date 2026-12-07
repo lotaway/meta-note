@@ -10,6 +10,7 @@ import type { AuthController } from './nestjs/controllers/auth.controller'
 import type { ScreenshotController } from './nestjs/controllers/screenshot.controller'
 import type { SystemController } from './nestjs/controllers/system.controller'
 import type { TTSController } from './nestjs/controllers/tts.controller'
+import type { AgentController } from './nestjs/controllers/agent.controller'
 import type { NoteService } from './nestjs/services/note.service'
 import type { StudyService } from './nestjs/services/study.service'
 
@@ -30,6 +31,7 @@ async function startServer(noteService: NoteService, studyService: StudyService)
         handleToken: handler(), getAppScreenshot: handler(), getDesktopScreenshot: handler(),
         readFileInDirectory: handler(), mergeVideo: handler(), getStatus: handler(),
         synthesize: handler(), download: handler(), delete: handler(),
+        createRun: handler(), getRun: handler(), submitDecision: handler(), getSessionStatus: handler(), getAuthStatus: handler(),
     }
     const instance = new HttpServer(
         passthrough as unknown as ConfigController,
@@ -40,6 +42,7 @@ async function startServer(noteService: NoteService, studyService: StudyService)
         passthrough as unknown as TTSController,
         new NoteController(noteService),
         new StudyController(studyService),
+        passthrough as unknown as AgentController,
         0
     )
     const httpServer = instance.start() as Server

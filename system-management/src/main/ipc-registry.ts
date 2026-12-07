@@ -8,6 +8,7 @@ import { IPC_CHANNELS, EXTERNAL_TARGETS, MONITOR_PROVIDERS, type ExternalTarget,
 import { INestApplicationContext } from "@nestjs/common"
 import { getAudioManager } from "./rust-bridge"
 import { DirectoryAllowlist, isNonEmptyString } from "./path-guard"
+import { resolveAgentAuthAllowedHosts, validateAgentAuthUrl } from "./agent-url"
 
 const MAX_PROMPT_LENGTH = 100_000
 
@@ -168,6 +169,7 @@ export class IpcRegistry {
     private registerSystemHandlers() {
         ipcMain.handle(IPC_CHANNELS.GET_OS_NETWORK_INTERFACES, () => os.networkInterfaces())
         ipcMain.handle(IPC_CHANNELS.OPEN_EXTERNAL, (_e, target) => this.openExternal(target))
+        ipcMain.handle(IPC_CHANNELS.OPEN_AGENT_AUTH_URL, (_e, url, provider) => this.openAgentAuthUrl(url, provider))
     }
 
     private async openExternal(target: unknown) {
@@ -177,6 +179,38 @@ export class IpcRegistry {
         const url = EXTERNAL_TARGETS[target as ExternalTarget]
         if (!url.startsWith('https://')) throw new Error('Only https targets are allowed')
         await shell.openExternal(url)
+    }
+
+    private async openAgentAuthUrl(rawUrl: unknown, provider: unknown) {
+        if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+            throw new Error('authorize_url is required')
+        }
+        const providerName = typeof provider === 'string' && provider.trim() ? provider.trim() : undefined
+        if (!providerName) {
+            throw new Error('provider is required for agent auth URL')
+        }
+        const allowUnknownHost = process.env.LOCAL_LLM_PROVIDER_AUTH_ALLOW_UNVERIFIED_HOSTS === 'true'
+        const allowedHosts = resolveAgentAuthAllowedHosts(providerName, process.env)
+        const result = validateAgentAuthUrl(rawUrl, { provider: providerName, allowedHosts, allowUnknownHost })
+        if (!result.ok || !result.url) {
+            throw new Error(`authorize_url rejected: ${result.reason || 'invalid'}`)
+        }
+        if (result.requiresConfirmation) {
+            const confirmed = await dialog.showMessageBox({
+                type: 'warning',
+                buttons: ['Open', 'Cancel'],
+                defaultId: 1,
+                cancelId: 1,
+                title: 'Open authorization URL',
+                message: `Open ${result.provider || 'provider'} authorization URL?`,
+                detail: `Host: ${result.host || 'unknown'}\nOnly open this if you trust this provider. The URL query is hidden from logs.`,
+                noLink: true,
+            })
+            if (confirmed.response !== 0) {
+                throw new Error('authorize_url rejected: user_cancelled')
+            }
+        }
+        await shell.openExternal(result.url)
     }
 
     private registerMonitorHandlers() {

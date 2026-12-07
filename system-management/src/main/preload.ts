@@ -50,6 +50,7 @@ const desktopFn: DesktopAPI = {
   getAudioData: () => ipcRenderer.invoke(IPC_CHANNELS.AUDIO_GET_DATA),
   getOSNetworkInterfaces: () => ipcRenderer.invoke(IPC_CHANNELS.GET_OS_NETWORK_INTERFACES),
   openExternal: target => ipcRenderer.invoke(IPC_CHANNELS.OPEN_EXTERNAL, target),
+  openAgentAuthUrl: (url, provider) => ipcRenderer.invoke(IPC_CHANNELS.OPEN_AGENT_AUTH_URL, url, provider),
   getLocalApiToken: () => ipcRenderer.invoke(IPC_CHANNELS.GET_LOCAL_API_TOKEN),
   getGatewayToken: () => ipcRenderer.invoke(IPC_CHANNELS.GET_GATEWAY_TOKEN),
   invalidateGatewayToken: () => ipcRenderer.invoke(IPC_CHANNELS.INVALIDATE_GATEWAY_TOKEN),
