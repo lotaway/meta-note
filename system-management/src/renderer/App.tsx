@@ -6,6 +6,7 @@ import Settings from './pages/Settings'
 import Editor from './components/Editor'
 import DigitalTwinPage from './pages/DigitalTwinPage'
 import VideoNote from './components/VideoNote'
+import AgentPage from './pages/AgentPage'
 import { AppContainer, SettingsToggle, OverlayLayer, OverlayBody } from './components/AppLayout'
 import styled from 'styled-components'
 
@@ -85,6 +86,7 @@ export default function App() {
     const [showSettings, setShowSettings] = useState(false)
     const [showDigitalTwin, setShowDigitalTwin] = useState(false)
     const [showVideoNote, setShowVideoNote] = useState(false)
+    const [showAgent, setShowAgent] = useState(false)
 
     if (showDigitalTwin) {
         return <DigitalTwinPage onClose={() => setShowDigitalTwin(false)} />
@@ -94,13 +96,20 @@ export default function App() {
         return <VideoNotePage onClose={() => setShowVideoNote(false)} />
     }
 
+    if (showAgent) {
+        return <AgentPage onClose={() => setShowAgent(false)} />
+    }
+
     return (
         <AppContainer>
-            <ModeToggle $active={false} $offset={290} onClick={() => setShowVideoNote(true)}>
+            <ModeToggle $active={false} $offset={440} onClick={() => setShowVideoNote(true)}>
                 📝 {t('app.videoNotes')}
             </ModeToggle>
-            <ModeToggle $active={showDigitalTwin} $offset={140} onClick={() => setShowDigitalTwin(true)}>
+            <ModeToggle $active={showDigitalTwin} $offset={290} onClick={() => setShowDigitalTwin(true)}>
                 🏭 {t('app.digitalTwin')}
+            </ModeToggle>
+            <ModeToggle $active={showAgent} $offset={140} onClick={() => setShowAgent(true)}>
+                🤖 {t('app.agent')}
             </ModeToggle>
             <ToggleButton show={showSettings} onClick={() => setShowSettings(!showSettings)} />
             <SettingsOverlay show={showSettings} />
