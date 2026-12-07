@@ -256,3 +256,23 @@
 - [ ] 重复决策不导致重复执行。
 - [ ] `authorization_completed` 前后能正确处理“未授权”错误。
 - [ ] `npm run typecheck` 与 `npm run test:run` 通过。
+
+## F. 本地客户端执行（必须）
+
+> 服务端已有 `WAITING_CLIENT`/客户端执行结果回传的运行时基础，但正式 `/v1/agents/*` 契约尚未补齐（见 local-llm-provider `TODO.md`）。客户端需按最终契约实现本地执行能力。
+
+- [ ] **F1. 本地执行器**
+  - 支持接收服务端下发的客户端执行请求（tool/action、arguments、execution_id/pending_id、run_id/session_id）。
+  - 在本机执行允许的本地动作（如本地文件/应用/系统集成），返回结构化结果。
+
+- [ ] **F2. 执行权限与安全**
+  - 本地执行必须有白名单/权限确认，禁止任意命令或任意路径默认执行。
+  - 执行请求与结果必须绑定 `run_id/session_id/execution_id`，防止跨会话注入。
+
+- [ ] **F3. 结果回传**
+  - 通过服务端正式接口提交执行结果（success/error/data）。
+  - 处理超时、失败、重试、重复提交幂等。
+
+- [ ] **F4. UI**
+  - 展示本地执行请求、风险提示、执行状态、结果/错误。
+  - 对高风险本地动作要求显式用户确认。
