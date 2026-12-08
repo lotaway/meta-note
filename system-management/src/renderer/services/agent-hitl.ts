@@ -1,5 +1,5 @@
 import type { AgentDecision, AgentPendingAction, AgentRunResponse, AgentRunStatus } from './agent-api'
-import { getPendingKind, isPendingDecisionMatch } from './agent-api'
+import { getPendingKind, isPendingDecisionMatch, getPendingClientExecution } from './agent-api'
 
 export interface AgentRunHistoryItem {
     runId: string
@@ -15,6 +15,7 @@ export interface AgentHitlState {
     status: AgentRunStatus | 'idle'
     currentAgent?: string
     pending: AgentPendingAction | null
+    pendingClient: AgentPendingAction | null
     error: string
     errorStatus?: number
     errorCode?: string
@@ -28,6 +29,7 @@ export const initialAgentHitlState: AgentHitlState = {
     status: 'idle',
     currentAgent: undefined,
     pending: null,
+    pendingClient: null,
     error: '',
     errorStatus: undefined,
     errorCode: undefined,
@@ -52,13 +54,16 @@ export function reduceRunResponse(prev: AgentHitlState, run: AgentRunResponse, q
         updatedAt,
         query: query ?? prev.history.find((h) => h.runId === runId)?.query,
     }) : prev.history
+    const pendingClient = getPendingClientExecution(run)
+    const pendingHuman = run.pending && getPendingKind(run.pending) !== 'client_execution_required' ? run.pending : (run.pending_human ?? null)
     return {
         ...prev,
         sessionId,
         runId,
         status,
         currentAgent: typeof run.current_agent === 'string' ? run.current_agent : prev.currentAgent,
-        pending: run.pending ?? null,
+        pending: pendingHuman,
+        pendingClient,
         error: '',
         errorStatus: undefined,
         errorCode: undefined,
@@ -105,10 +110,20 @@ export function shouldPollStatus(status: AgentHitlState['status']): boolean {
     return status === 'running' || status === 'waiting_client'
 }
 
+export function canSubmitClientResult(state: AgentHitlState, executionId: string): boolean {
+    if (!state.runId || !state.sessionId) return false
+    if (state.status !== 'waiting_client') return false
+    const p = state.pendingClient
+    if (!p) return false
+    const id = String(p.execution_id || p.pending_id || '')
+    return Boolean(id) && id === executionId
+}
+
 export function describePendingAction(pending?: AgentPendingAction | null): string {
     const kind = getPendingKind(pending)
     if (kind === 'tool_approval') return '需要工具审批'
     if (kind === 'mcp_auth_required') return '需要 MCP 授权'
+    if (kind === 'client_execution_required' || kind === 'client_execution') return '需要本地客户端执行'
     if (kind) return `需要人工处理：${kind}`
     return '需要人工处理'
 }
@@ -153,6 +168,7 @@ export function persistAgentHitlState(state: AgentHitlState): void {
             status: state.status,
             currentAgent: state.currentAgent,
             pending: state.pending,
+            pendingClient: state.pendingClient,
             lastUpdatedAt: state.lastUpdatedAt,
             history: state.history,
         }))
@@ -173,6 +189,7 @@ export function loadAgentHitlState(): AgentHitlState {
             status: typeof parsed.status === 'string' ? (parsed.status as AgentHitlState['status']) : 'idle',
             currentAgent: typeof parsed.currentAgent === 'string' ? parsed.currentAgent : undefined,
             pending: parsed.pending && typeof parsed.pending === 'object' ? parsed.pending as AgentPendingAction : null,
+            pendingClient: (parsed as any).pendingClient && typeof (parsed as any).pendingClient === 'object' ? (parsed as any).pendingClient as AgentPendingAction : null,
             lastUpdatedAt: typeof parsed.lastUpdatedAt === 'number' ? parsed.lastUpdatedAt : 0,
             history: Array.isArray(parsed.history) ? parsed.history.filter((x): x is AgentRunHistoryItem => !!x && typeof x === 'object' && typeof (x as any).runId === 'string').slice(0, 10) : [],
         }

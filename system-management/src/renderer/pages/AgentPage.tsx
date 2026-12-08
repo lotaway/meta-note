@@ -6,6 +6,9 @@ import {
   getAgentRun,
   getAgentSessionStatus,
   submitAgentDecision,
+  submitAgentClientResult,
+  executeAgentLocal,
+  getAgentLocalCapabilities,
   getAgentAuthStatus,
   getPendingKind,
   type AgentDecision,
@@ -14,6 +17,7 @@ import {
 import {
   buildDecisionRequest,
   canSubmitDecision,
+  canSubmitClientResult,
   describePendingAction,
   getAgentErrorStatus,
   getRecoveryHint,
@@ -120,6 +124,8 @@ export default function AgentPage({ onClose }: { onClose: () => void }) {
   const [polling, setPolling] = useState(true)
   const [showRaw, setShowRaw] = useState(false)
   const [authStatus, setAuthStatus] = useState<string>('')
+  const [clientBusy, setClientBusy] = useState('')
+  const [localCaps, setLocalCaps] = useState<string[]>([])
   const pollRef = useRef<number | null>(null)
 
   useEffect(() => { persistAgentHitlState(state) }, [state])
@@ -145,7 +151,11 @@ export default function AgentPage({ onClose }: { onClose: () => void }) {
 
   const pending = state.pending
   const pendingKind = getPendingKind(pending)
+  const pendingClient = state.pendingClient
+  const pendingClientKind = getPendingKind(pendingClient)
   const canDecide = (pendingId?: string) => Boolean(pendingId && canSubmitDecision(state, pendingId) && !decisionBusy)
+  const executionId = String(pendingClient?.execution_id || pendingClient?.pending_id || '')
+  const canRunClient = Boolean(executionId && canSubmitClientResult(state, executionId) && !clientBusy)
 
   useEffect(() => {
     const provider = pending?.provider ? String(pending.provider) : ''
@@ -155,6 +165,14 @@ export default function AgentPage({ onClose }: { onClose: () => void }) {
       catch { setAuthStatus('unknown') }
     })()
   }, [pending?.provider, pendingKind, state.runId])
+
+  useEffect(() => {
+    if (state.status !== 'waiting_client') return
+    void (async () => {
+      try { const r = await getAgentLocalCapabilities(); setLocalCaps(Array.isArray(r.capabilities) ? r.capabilities : []) }
+      catch { /* ignore */ }
+    })()
+  }, [state.status, state.runId])
 
   const onStart = async () => {
     setBusy(true)
@@ -193,6 +211,54 @@ export default function AgentPage({ onClose }: { onClose: () => void }) {
     if (!pending?.authorize_url || !pending.provider) return
     try { await window.desktop.openAgentAuthUrl(pending.authorize_url, String(pending.provider)) }
     catch (error) { setState((prev) => reduceAgentError(prev, error)) }
+  }
+
+  const runClientExecution = async (mode: 'execute' | 'reject') => {
+    if (!pendingClient || !executionId) return
+    setClientBusy(mode)
+    try {
+      const tool = typeof pendingClient.tool === 'string' ? pendingClient.tool : undefined
+      const task = typeof pendingClient.task === 'string' ? pendingClient.task : undefined
+      const requiredCap = typeof (pendingClient as any).required_capability === 'string' ? (pendingClient as any).required_capability : tool
+      if (mode === 'execute') {
+        const allowed = requiredCap ? localCaps.includes(requiredCap) : false
+        if (!allowed) {
+          throw Object.assign(new Error(`本地能力未允许：${requiredCap || '(unknown)'}`), { status: 400, code: 'local_capability_not_allowed' })
+        }
+        const local = await executeAgentLocal({
+          run_id: state.runId,
+          session_id: state.sessionId,
+          execution_id: executionId,
+          tool,
+          task,
+          arguments: pendingClient.arguments,
+          required_capability: requiredCap,
+        })
+        const run = await submitAgentClientResult(state.runId, {
+          session_id: state.sessionId,
+          execution_id: executionId,
+          success: local.success !== false,
+          data: local.data,
+          ...(local.error ? { error: local.error } : {}),
+        })
+        setState((prev) => reduceRunResponse(prev, run))
+      } else {
+        const run = await submitAgentClientResult(state.runId, {
+          session_id: state.sessionId,
+          execution_id: executionId,
+          success: false,
+          error: feedback || 'User rejected local execution',
+        })
+        setState((prev) => reduceRunResponse(prev, run))
+        setFeedback('')
+      }
+    } catch (error) {
+      setState((prev) => reduceAgentError(prev, error))
+      const status = getAgentErrorStatus(error)
+      if (status === 409 || status === 404) await refresh()
+    } finally {
+      setClientBusy('')
+    }
   }
 
   const newSession = () => { setState(initialAgentHitlState); setFeedback(''); setAuthStatus('') }
@@ -243,7 +309,33 @@ export default function AgentPage({ onClose }: { onClose: () => void }) {
 
         <Card>
           <Label>{t('agent.pending')}</Label>
-          {!pending && <Meta>{t('agent.noPending')}</Meta>}
+          {!pending && !pendingClient && <Meta>{t('agent.noPending')}</Meta>}
+
+          {pendingClient && (
+            <>
+              <Meta>
+                {describePendingAction(pendingClient)} ({pendingClientKind || '-'})
+                {executionId && <SmallButton style={{ marginLeft: 8 }} onClick={() => void copyText(executionId)}>复制 execution_id</SmallButton>}
+              </Meta>
+              <Meta>tool/capability: {String((pendingClient as any).required_capability || pendingClient.tool || '-')}</Meta>
+              <Meta>{t('agent.task')}: {String(pendingClient.task || '-')}</Meta>
+              <Meta>本地允许能力: {localCaps.length ? localCaps.join(', ') : '(未加载/无)'}</Meta>
+              <Label style={{ marginTop: 10 }}>{t('agent.arguments')}</Label>
+              <Pre>{formatArgs(pendingClient.arguments)}</Pre>
+              <Label style={{ marginTop: 10 }}>{t('agent.feedback')}</Label>
+              <Input value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="拒绝时可填写原因" />
+              <Row>
+                <Button $variant="primary" disabled={!canRunClient} onClick={() => void runClientExecution('execute')}>
+                  {clientBusy === 'execute' ? t('agent.decisionSubmitting') : '执行并回传'}
+                </Button>
+                <Button $variant="danger" disabled={!executionId || !!clientBusy || state.status !== 'waiting_client'} onClick={() => void runClientExecution('reject')}>
+                  {clientBusy === 'reject' ? t('agent.decisionSubmitting') : '拒绝本地执行'}
+                </Button>
+              </Row>
+              <Meta style={{ marginTop: 8 }}>说明：仅执行本地白名单能力；执行结果会绑定 run/session/execution_id 回传。</Meta>
+            </>
+          )}
+
           {pending && (
             <>
               <Meta>

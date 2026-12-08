@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     buildDecisionRequest,
     canSubmitDecision,
+    canSubmitClientResult,
     getRecoveryHint,
     initialAgentHitlState,
     reduceRunResponse,
@@ -67,5 +68,16 @@ describe('agent-hitl state helpers', () => {
         expect(s2.history).toHaveLength(2)
         expect(s2.history[0].runId).toBe('r2')
         expect(s2.history[1].query).toBe('q1')
+    })
+
+    it('handles waiting_client pending execution', () => {
+        const state = reduceRunResponse(initialAgentHitlState, {
+            run_id: 'r3', session_id: 's1', status: 'waiting_client',
+            pending_client_execution: { execution_id: 'e1', pending_id: 'e1', kind: 'client_execution_required', tool: 'system.ping', arguments: {} },
+        })
+        expect(state.status).toBe('waiting_client')
+        expect(state.pendingClient?.execution_id).toBe('e1')
+        expect(canSubmitClientResult(state, 'e1')).toBe(true)
+        expect(canSubmitClientResult(state, 'bad')).toBe(false)
     })
 })

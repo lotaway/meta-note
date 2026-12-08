@@ -37,6 +37,8 @@ export interface AgentRunResponse {
     status: AgentRunStatus
     current_agent?: string | null
     pending?: AgentPendingAction | null
+    pending_client_execution?: AgentPendingAction | null
+    pending_human?: AgentPendingAction | null
     state?: Record<string, unknown>
     [key: string]: unknown
 }
@@ -55,6 +57,30 @@ export interface AgentDecisionRequest {
     decision: AgentDecision
     feedback?: string
     data?: unknown
+}
+
+export interface AgentClientResultRequest {
+    session_id: string
+    execution_id: string
+    success: boolean
+    data?: unknown
+    error?: string
+}
+
+export interface LocalExecutionRequest {
+    run_id: string
+    session_id: string
+    execution_id: string
+    tool?: string
+    task?: string
+    arguments?: unknown
+    required_capability?: string
+}
+
+export interface LocalExecutionResult {
+    success: boolean
+    data?: unknown
+    error?: string
 }
 
 export interface AgentApiError extends Error {
@@ -134,6 +160,30 @@ export async function getAgentAuthStatus(provider: string, base?: string): Promi
     return request<AgentAuthStatus>(`/api/agent/auth/${encodeURIComponent(provider)}/status`, {
         method: 'GET',
     }, base)
+}
+
+export async function submitAgentClientResult(runId: string, req: AgentClientResultRequest, base?: string): Promise<AgentRunResponse> {
+    return request<AgentRunResponse>(`/api/agent/runs/${encodeURIComponent(runId)}/client-results`, {
+        method: 'POST',
+        body: JSON.stringify(req),
+    }, base)
+}
+
+export async function getAgentLocalCapabilities(base?: string): Promise<{ capabilities: string[] }> {
+    return request<{ capabilities: string[] }>('/api/agent/local/capabilities', { method: 'GET' }, base)
+}
+
+export async function executeAgentLocal(req: LocalExecutionRequest, base?: string): Promise<LocalExecutionResult> {
+    return request<LocalExecutionResult>('/api/agent/local/execute', {
+        method: 'POST',
+        body: JSON.stringify(req),
+    }, base)
+}
+
+export function getPendingClientExecution(run: AgentRunResponse | null | undefined): AgentPendingAction | null {
+    if (!run) return null
+    const p = run.pending_client_execution ?? (getPendingKind(run.pending) === 'client_execution_required' ? run.pending : null)
+    return p && typeof p === 'object' ? p : null
 }
 
 export function getPendingKind(pending?: AgentPendingAction | null): string {
