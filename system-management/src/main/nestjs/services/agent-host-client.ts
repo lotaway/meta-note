@@ -16,6 +16,14 @@ export interface AgentDecisionRequest {
     data?: unknown
 }
 
+export interface AgentClientResultRequest {
+    session_id: string
+    execution_id: string
+    success: boolean
+    data?: unknown
+    error?: string
+}
+
 export interface AgentPendingAction {
     pending_id?: string
     kind?: string
@@ -192,5 +200,12 @@ export class AgentHostClient {
         return this.request<Record<string, unknown>>(`/auth/${encodeURIComponent(provider)}/status`, {
             method: 'GET',
         }, 30_000)
+    }
+
+    async submitClientResult(runId: string, req: AgentClientResultRequest): Promise<AgentRunResponse> {
+        return this.request<AgentRunResponse>(`/v1/agents/runs/${encodeURIComponent(runId)}/client-results`, {
+            method: 'POST',
+            body: JSON.stringify(req),
+        })
     }
 }

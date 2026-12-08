@@ -31,7 +31,7 @@ async function startServer(noteService: NoteService, studyService: StudyService)
         handleToken: handler(), getAppScreenshot: handler(), getDesktopScreenshot: handler(),
         readFileInDirectory: handler(), mergeVideo: handler(), getStatus: handler(),
         synthesize: handler(), download: handler(), delete: handler(),
-        createRun: handler(), getRun: handler(), submitDecision: handler(), getSessionStatus: handler(), getAuthStatus: handler(),
+        createRun: handler(), getRun: handler(), submitDecision: handler(), getSessionStatus: handler(), getAuthStatus: handler(), submitClientResult: handler(), listLocalCapabilities: handler(), executeLocal: handler(),
     }
     const instance = new HttpServer(
         passthrough as unknown as ConfigController,

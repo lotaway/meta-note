@@ -107,4 +107,37 @@ describe('HttpServer agent routes', () => {
         expect(res.status).toBe(401)
         expect(client.getRun).not.toHaveBeenCalled()
     })
+
+    it('proxies client results', async () => {
+        const client = {
+            submitClientResult: vi.fn().mockResolvedValue({ run_id: 'r1', session_id: 's1', status: 'completed' }),
+        }
+        const { port, token } = await start(client)
+        const res = await fetch(`http://127.0.0.1:${port}/api/agent/runs/r1/client-results`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ session_id: 's1', execution_id: 'e1', success: true, data: { ok: true } }),
+        })
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({ status: 'completed' })
+        expect(client.submitClientResult).toHaveBeenCalledWith('r1', { session_id: 's1', execution_id: 'e1', success: true, data: { ok: true } })
+    })
+
+    it('lists local capabilities and validates execute payload', async () => {
+        const client = {}
+        const { port, token } = await start(client)
+        const capsRes = await fetch(`http://127.0.0.1:${port}/api/agent/local/capabilities`, {
+            headers: { Authorization: `Bearer ${token}` },
+        })
+        expect(capsRes.status).toBe(200)
+        const caps = await capsRes.json() as any
+        expect(caps.capabilities).toContain('system.ping')
+
+        const bad = await fetch(`http://127.0.0.1:${port}/api/agent/local/execute`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ run_id: 'r1' }),
+        })
+        expect(bad.status).toBe(400)
+    })
 })

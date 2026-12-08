@@ -125,8 +125,11 @@ export class HttpServer {
         this.app.post('/api/agent/runs', this.agentController.createRun.bind(this.agentController))
         this.app.get('/api/agent/runs/:runId', this.agentController.getRun.bind(this.agentController))
         this.app.post('/api/agent/runs/:runId/decisions', this.agentController.submitDecision.bind(this.agentController))
+        this.app.post('/api/agent/runs/:runId/client-results', this.agentController.submitClientResult.bind(this.agentController))
         this.app.get('/api/agent/sessions/:sessionId/status', this.agentController.getSessionStatus.bind(this.agentController))
         this.app.get('/api/agent/auth/:provider/status', this.agentController.getAuthStatus.bind(this.agentController))
+        this.app.get('/api/agent/local/capabilities', this.agentController.listLocalCapabilities.bind(this.agentController))
+        this.app.post('/api/agent/local/execute', this.agentController.executeLocal.bind(this.agentController))
     }
 
     start() {
