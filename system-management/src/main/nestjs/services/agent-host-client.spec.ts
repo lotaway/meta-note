@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { AgentHostClient, AgentHostError, resolveAgentProviderBaseUrl } from './agent-host-client'
+import { AgentHostClient, AgentHostError, resolveAgentProviderAuth, resolveAgentProviderBaseUrl } from './agent-host-client'
 
 function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
@@ -56,5 +56,57 @@ describe('AgentHostClient', () => {
         const result = await client.getAuthStatus('github')
         expect(result.connected).toBe(true)
         expect(fetchImpl.mock.calls[0][0]).toBe('http://127.0.0.1:8434/auth/github/status')
+    })
+
+    it('prefers client token over admin token', () => {
+        expect(resolveAgentProviderAuth({
+            LOCAL_LLM_PROVIDER_CLIENT_TOKEN: 'client-token',
+            LOCAL_LLM_PROVIDER_ADMIN_TOKEN: 'admin-token',
+            LOCAL_LLM_PROVIDER_CLIENT_ID: 'meta-note',
+        } as any)).toMatchObject({ token: 'client-token', mode: 'client', clientId: 'meta-note' })
+        expect(resolveAgentProviderAuth({ LOCAL_LLM_PROVIDER_ADMIN_TOKEN: 'admin-token' } as any))
+            .toMatchObject({ token: 'admin-token', mode: 'admin' })
+    })
+
+    it('defaults createRun to background and forwards explicit sync mode', async () => {
+        const fetchImpl = vi.fn().mockImplementation(async () =>
+            jsonResponse({ run_id: 'r1', session_id: 's1', status: 'running' }))
+        const client = new AgentHostClient('http://127.0.0.1:8434', 'secret', 5000, fetchImpl as any)
+
+        await client.createRun({ query: 'hi' })
+        expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ query: 'hi', background: true })
+
+        await client.createRun({ query: 'hi', background: false })
+        expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toMatchObject({ query: 'hi', background: false })
+    })
+
+    it('maps structured 422 validation errors', async () => {
+        const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({
+            detail: [{ loc: ['body', 'decision'], msg: 'Input should be a valid decision', type: 'literal_error' }],
+        }, 422))
+        const client = new AgentHostClient('http://127.0.0.1:8434', 'secret', 5000, fetchImpl as any)
+
+        await expect(client.submitDecision('r1', {
+            session_id: 's1',
+            pending_id: 'p1',
+            decision: 'approve',
+        })).rejects.toMatchObject({
+            status: 422,
+            message: 'body.decision: Input should be a valid decision',
+        })
+    })
+
+    it('registers and heartbeats the client identity', async () => {
+        const fetchImpl = vi.fn()
+            .mockResolvedValueOnce(jsonResponse({ client_id: 'c1', capabilities: ['filesystem'] }))
+            .mockResolvedValueOnce(jsonResponse({ client_id: 'c1', status: 'online' }))
+        const client = new AgentHostClient('http://127.0.0.1:8434', 'secret', 5000, fetchImpl as any, 'client')
+
+        await client.registerClient({ capabilities: ['filesystem'] })
+        await client.heartbeatClient()
+
+        expect(fetchImpl.mock.calls[0][0]).toBe('http://127.0.0.1:8434/v1/agents/clients/register')
+        expect(fetchImpl.mock.calls[1][0]).toBe('http://127.0.0.1:8434/v1/agents/clients/heartbeat')
+        expect(client.getAuthMode()).toBe('client')
     })
 })
