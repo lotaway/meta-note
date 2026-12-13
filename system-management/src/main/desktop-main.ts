@@ -24,7 +24,8 @@ import { WebSocketService } from "./nestjs/services/websocket.service"
 import { TTSService } from "./nestjs/services/tts.service"
 import { NoteService } from "./nestjs/services/note.service"
 import { StudyService } from "./nestjs/services/study.service"
-import { AgentHostClient } from "./nestjs/services/agent-host-client"
+import { AgentHostClient, resolveAgentProviderAuth } from "./nestjs/services/agent-host-client"
+import { AgentClientSession } from "./nestjs/services/agent-client-session"
 
 import { AppLifecycle, AppConfig } from "./app-lifecycle"
 import { HttpServer } from "./http-server"
@@ -66,6 +67,7 @@ const appConfig: AppConfig = {
 let nestApp: INestApplicationContext | null = null
 let nestLLMService: LLMService | null = null
 let httpServerInstance: HttpServer | null = null
+let agentClientSession: AgentClientSession | null = null
 
 const getNestApp = () => nestApp
 const getNestLLMService = () => nestLLMService
@@ -110,6 +112,16 @@ const initializeHttpServer = (nestApp: INestApplicationContext) => {
         deepSeekMonitor.getDeepSeekEventBus
     )
 
+    const agentAuth = resolveAgentProviderAuth()
+    const agentHostClient = new AgentHostClient(
+        undefined,
+        agentAuth.token,
+        undefined,
+        undefined,
+        agentAuth.mode,
+    )
+    agentClientSession = new AgentClientSession(agentHostClient)
+
     httpServerInstance = new HttpServer(
         new ConfigController(),
         new LLMController(llmService, monitorLLMController),
@@ -122,10 +134,15 @@ const initializeHttpServer = (nestApp: INestApplicationContext) => {
         new TTSController(ttsService),
         new NoteController(noteService),
         new StudyController(studyService),
-        new AgentController(new AgentHostClient()),
+        new AgentController(agentHostClient, agentClientSession),
         WEB_SERVER_PORT
     )
     httpServerInstance.start()
+    void agentClientSession.start().catch((error) => {
+        // Do not log tokens or request bodies; status/code are enough to diagnose registration.
+        const message = error instanceof Error ? error.message : String(error)
+        console.error('[agent-client] registration failed', message)
+    })
 }
 
 const onInit = async () => {
@@ -170,6 +187,16 @@ const ipcRegistry = new IpcRegistry(getNestApp, () => appLifecycle, {
             deepSeekMonitor.openDeepSeekExternalLogin()
         }
     }
+})
+
+let agentSessionStopped = false
+app.on('before-quit', (event) => {
+    if (agentSessionStopped || !agentClientSession) return
+    event.preventDefault()
+    agentSessionStopped = true
+    void agentClientSession.stop()
+        .catch(() => { /* best effort; a stale registration expires with the server process */ })
+        .finally(() => app.quit())
 })
 
 appLifecycle.setupEventListeners()
