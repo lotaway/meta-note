@@ -31,7 +31,7 @@ async function startServer(noteService: NoteService, studyService: StudyService)
         handleToken: handler(), getAppScreenshot: handler(), getDesktopScreenshot: handler(),
         readFileInDirectory: handler(), mergeVideo: handler(), getStatus: handler(),
         synthesize: handler(), download: handler(), delete: handler(),
-        createRun: handler(), getRun: handler(), submitDecision: handler(), getSessionStatus: handler(), getAuthStatus: handler(), submitClientResult: handler(), listLocalCapabilities: handler(), executeLocal: handler(),
+        createRun: handler(), getRun: handler(), cancelRun: handler(), submitDecision: handler(), getSessionStatus: handler(), getAuthStatus: handler(), revokeAuth: handler(), submitClientResult: handler(), listLocalCapabilities: handler(), executeLocal: handler(), registerClient: handler(), heartbeatClient: handler(), disconnectClient: handler(), getClientMe: handler(),
     }
     const instance = new HttpServer(
         passthrough as unknown as ConfigController,

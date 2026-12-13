@@ -52,6 +52,7 @@ async function start(client: any): Promise<{ port: number; token: string }> {
 describe('HttpServer agent routes', () => {
     it('proxies create run and returns pending', async () => {
         const client = {
+            getAuthMode: () => 'admin',
             createRun: vi.fn().mockResolvedValue({
                 run_id: 'r1', session_id: 's1', status: 'waiting_human',
                 pending: { pending_id: 'p1', kind: 'tool_approval', tool: 'echo' },
@@ -66,7 +67,12 @@ describe('HttpServer agent routes', () => {
         expect(res.status).toBe(200)
         const body = await res.json() as any
         expect(body.pending.pending_id).toBe('p1')
-        expect(client.createRun).toHaveBeenCalledWith({ query: 'hello', session_id: 's1' })
+        expect(client.createRun).toHaveBeenCalledWith({
+            query: 'hello',
+            session_id: 's1',
+            background: true,
+            client_capabilities: ['filesystem'],
+        })
     })
 
     it('proxies decisions and preserves 409', async () => {
@@ -139,5 +145,76 @@ describe('HttpServer agent routes', () => {
             body: JSON.stringify({ run_id: 'r1' }),
         })
         expect(bad.status).toBe(400)
+    })
+
+    it('rejects client results without an error when success is false', async () => {
+        const client = { submitClientResult: vi.fn() }
+        const { port, token } = await start(client)
+        const res = await fetch(`http://127.0.0.1:${port}/api/agent/runs/r1/client-results`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ session_id: 's1', execution_id: 'e1', success: false }),
+        })
+        expect(res.status).toBe(400)
+        const body = await res.json() as any
+        expect(body.code).toBe('invalid_client_result')
+        expect(client.submitClientResult).not.toHaveBeenCalled()
+    })
+
+    it('proxies run cancellation', async () => {
+        const client = {
+            cancelRun: vi.fn().mockResolvedValue({ run_id: 'r1', session_id: 's1', status: 'failed', state: { error_message: 'Run cancelled' } }),
+        }
+        const { port, token } = await start(client)
+        const res = await fetch(`http://127.0.0.1:${port}/api/agent/runs/r1/cancel`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+        })
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({ run_id: 'r1' })
+        expect(client.cancelRun).toHaveBeenCalledWith('r1')
+    })
+
+    it('proxies provider revocation', async () => {
+        const client = {
+            revokeAuth: vi.fn().mockResolvedValue({ provider: 'figma', revoked: true }),
+        }
+        const { port, token } = await start(client)
+        const res = await fetch(`http://127.0.0.1:${port}/api/agent/auth/figma/revoke`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+        })
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({ provider: 'figma', revoked: true })
+        expect(client.revokeAuth).toHaveBeenCalledWith('figma')
+    })
+
+    it('proxies client registry lifecycle', async () => {
+        const client = {
+            registerClient: vi.fn().mockResolvedValue({ client_id: 'c1', capabilities: ['filesystem'] }),
+            heartbeatClient: vi.fn().mockResolvedValue({ client_id: 'c1', status: 'online' }),
+            disconnectClient: vi.fn().mockResolvedValue({ client_id: 'c1', status: 'offline' }),
+            getClientMe: vi.fn().mockResolvedValue({ client_id: 'c1', capabilities: ['filesystem'] }),
+        }
+        const { port, token } = await start(client)
+        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+
+        const register = await fetch(`http://127.0.0.1:${port}/api/agent/clients/register`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ capabilities: ['filesystem'] }),
+        })
+        expect(register.status).toBe(200)
+        expect(client.registerClient).toHaveBeenCalledWith(expect.objectContaining({ capabilities: ['filesystem'] }))
+
+        const heartbeat = await fetch(`http://127.0.0.1:${port}/api/agent/clients/heartbeat`, { method: 'POST', headers })
+        expect(heartbeat.status).toBe(200)
+
+        const disconnect = await fetch(`http://127.0.0.1:${port}/api/agent/clients/disconnect`, { method: 'POST', headers })
+        expect(disconnect.status).toBe(200)
+
+        const me = await fetch(`http://127.0.0.1:${port}/api/agent/clients/me`, { headers })
+        expect(me.status).toBe(200)
+        expect(await me.json()).toMatchObject({ client_id: 'c1' })
     })
 })

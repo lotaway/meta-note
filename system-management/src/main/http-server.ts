@@ -121,15 +121,21 @@ export class HttpServer {
         this.app.get('/api/note/:id', this.noteController.getResult.bind(this.noteController))
         this.app.post('/api/study/request', this.studyController.handleRequest.bind(this.studyController))
 
-        // Agent/HITL host routes (proxy to local-llm-provider, ADMIN_TOKEN stays in main process)
+        // Agent/HITL host routes (proxy to local-llm-provider; provider credential stays in main process)
         this.app.post('/api/agent/runs', this.agentController.createRun.bind(this.agentController))
         this.app.get('/api/agent/runs/:runId', this.agentController.getRun.bind(this.agentController))
+        this.app.post('/api/agent/runs/:runId/cancel', this.agentController.cancelRun.bind(this.agentController))
         this.app.post('/api/agent/runs/:runId/decisions', this.agentController.submitDecision.bind(this.agentController))
         this.app.post('/api/agent/runs/:runId/client-results', this.agentController.submitClientResult.bind(this.agentController))
         this.app.get('/api/agent/sessions/:sessionId/status', this.agentController.getSessionStatus.bind(this.agentController))
         this.app.get('/api/agent/auth/:provider/status', this.agentController.getAuthStatus.bind(this.agentController))
+        this.app.post('/api/agent/auth/:provider/revoke', this.agentController.revokeAuth.bind(this.agentController))
         this.app.get('/api/agent/local/capabilities', this.agentController.listLocalCapabilities.bind(this.agentController))
         this.app.post('/api/agent/local/execute', this.agentController.executeLocal.bind(this.agentController))
+        this.app.post('/api/agent/clients/register', this.agentController.registerClient.bind(this.agentController))
+        this.app.post('/api/agent/clients/heartbeat', this.agentController.heartbeatClient.bind(this.agentController))
+        this.app.post('/api/agent/clients/disconnect', this.agentController.disconnectClient.bind(this.agentController))
+        this.app.get('/api/agent/clients/me', this.agentController.getClientMe.bind(this.agentController))
     }
 
     start() {
