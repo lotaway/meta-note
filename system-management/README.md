@@ -126,14 +126,26 @@ The Electron main process exposes a loopback-only HTTP API on `127.0.0.1:${WEB_S
 
 ## Agent/HITL proxy (local-llm-provider)
 
-The desktop main process can proxy Agent/HITL requests to a local `local-llm-provider` instance. The renderer never holds the provider admin token.
+The desktop main process proxies Agent/HITL requests to a local `local-llm-provider` instance. The renderer never holds the provider credential. The client contract baseline is `local-llm-provider@4b21e58` (`AGENT_HOST_CONTRACT.md`).
 
 - Local (renderer-facing) routes, protected by the existing local API token:
-  - `POST /api/agent/runs`
-  - `GET /api/agent/runs/:runId`
-  - `POST /api/agent/runs/:runId/decisions`
+  - `POST /api/agent/runs`, `GET /api/agent/runs/:runId`, `POST /api/agent/runs/:runId/cancel`
+  - `POST /api/agent/runs/:runId/decisions`, `POST /api/agent/runs/:runId/client-results`
   - `GET /api/agent/sessions/:sessionId/status`
-- Upstream (main-process only): `LOCAL_LLM_PROVIDER_URL` (fallback `LOCAL_LLM_PROVIDER`, default `http://127.0.0.1:8434`) + `LOCAL_LLM_PROVIDER_ADMIN_TOKEN`.
+  - `GET /api/agent/auth/:provider/status`, `POST /api/agent/auth/:provider/revoke`
+  - `GET /api/agent/local/capabilities`, `POST /api/agent/local/execute`
+  - `POST /api/agent/clients/register|heartbeat|disconnect`, `GET /api/agent/clients/me`
+- Upstream (main-process only): `LOCAL_LLM_PROVIDER_URL` (fallback `LOCAL_LLM_PROVIDER`, default `http://127.0.0.1:8434`). Authentication uses `LOCAL_LLM_PROVIDER_CLIENT_TOKEN` when present, otherwise `LOCAL_LLM_PROVIDER_ADMIN_TOKEN`.
+- Client mode registers capabilities on startup and heartbeats them; admin mode cannot register, so each run declares `client_capabilities` locally.
+- Runs default to `background: true`; the renderer polls only while `status === running`. `LOCAL_LLM_PROVIDER_AGENT_SYNC_DEBUG=true` keeps runs synchronous for debugging.
+- Pending actions use `pending_id` (human) or `execution_id` (client) as the only keys — never OAuth `state`. A `409` means the pending state changed: refresh instead of retrying with a different decision. `waiting_human` / `waiting_client` do not auto-poll.
+- Decision matrix:
+  - `tool_approval` / `operation_approval`: `approve`, `reject`, `cancel`
+  - `mcp_auth_required`: `authorization_completed`, `reject`, `cancel`
+  - `write_outcome_confirmation`: `mark_completed`, `confirm_retry`, `cancel`
+- `operation_approval` and `write_outcome_confirmation` are never auto-executed. Expired pending actions (`expires_at`) disable submission until refreshed.
+- Figma uses browser web authorization only; this client offers no PAT, plan token, device flow, or `mcp.figma.com` path. `revoke` removes the local credential only — the user must still disconnect the app on the provider's authorized-apps page.
+- Local client execution is whitelisted: only `filesystem` tools are enabled by default; `shell` and `desktop` categories are deliberately empty. Filesystem paths are confined to `LOCAL_AGENT_WORKSPACE_ROOT`. A failed local execution is reported back as `success: false` with a non-empty `error`.
 - Auth URL opening is IPC-gated (`desktop.openAgentAuthUrl`) and validated in main process (https + provider allowlist).
 - Default allowlist includes `github.com`; configure more via `LOCAL_LLM_PROVIDER_AUTH_ALLOWED_HOSTS` (e.g. `github=github.com;gitlab=gitlab.com` or JSON).
 - `LOCAL_LLM_PROVIDER_AUTH_ALLOW_UNVERIFIED_HOSTS=true` enables a main-process confirmation dialog for unknown hosts (default: reject).
