@@ -3,8 +3,11 @@ import {
     buildDecisionRequest,
     canSubmitDecision,
     canSubmitClientResult,
+    getAllowedDecisions,
     getRecoveryHint,
     initialAgentHitlState,
+    isDecisionAllowed,
+    isPendingExpired,
     reduceRunResponse,
     shouldPollStatus,
 } from './agent-hitl'
@@ -49,11 +52,43 @@ describe('agent-hitl state helpers', () => {
         })
     })
 
-    it('polls only running/waiting_client', () => {
+    it('polls only active running runs', () => {
         expect(shouldPollStatus('running')).toBe(true)
-        expect(shouldPollStatus('waiting_client')).toBe(true)
+        expect(shouldPollStatus('waiting_client')).toBe(false)
         expect(shouldPollStatus('waiting_human')).toBe(false)
         expect(shouldPollStatus('completed')).toBe(false)
+    })
+
+    it('maps decisions per pending kind', () => {
+        expect(getAllowedDecisions('tool_approval')).toEqual(['approve', 'reject', 'cancel'])
+        expect(getAllowedDecisions('operation_approval')).toEqual(['approve', 'reject', 'cancel'])
+        expect(getAllowedDecisions('mcp_auth_required')).toEqual(['authorization_completed', 'reject', 'cancel'])
+        expect(getAllowedDecisions('write_outcome_confirmation')).toEqual(['mark_completed', 'confirm_retry', 'cancel'])
+        expect(getAllowedDecisions('unknown_kind')).toEqual([])
+        expect(isDecisionAllowed('write_outcome_confirmation', 'approve')).toBe(false)
+    })
+
+    it('rejects decisions for expired pending actions', () => {
+        const state = reduceRunResponse(initialAgentHitlState, {
+            run_id: 'r1',
+            session_id: 's1',
+            status: 'waiting_human',
+            pending: { pending_id: 'p1', kind: 'tool_approval', expires_at: 1 },
+        })
+        expect(isPendingExpired(state.pending, Date.now())).toBe(true)
+        expect(canSubmitDecision(state, 'p1', 'approve')).toBe(false)
+        expect(() => buildDecisionRequest(state, 'approve', 'p1')).toThrow(/过期/)
+    })
+
+    it('maps cancelled runs to a cancelled status', () => {
+        const state = reduceRunResponse(initialAgentHitlState, {
+            run_id: 'r1',
+            session_id: 's1',
+            status: 'failed',
+            state: { status: 'failed', error_message: 'Run cancelled' },
+        })
+        expect(state.status).toBe('cancelled')
+        expect(state.stateError).toBe('Run cancelled')
     })
 
     it('maps recovery hints by status', () => {
